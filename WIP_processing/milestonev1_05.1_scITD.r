@@ -53,9 +53,6 @@ param_list <- initialize_params(ctypes_use = unique(rna_meta$ctypes),
 rna_container <- make_new_container(count_data=rna_mat, 
                                      meta_data=rna_meta,
                                      params=param_list,
-                                     metadata_cols=c("donors","ctypes",
-                                     "Menopause","ER","PR","HER2",
-                                     "Grade","Group","rna_clonename"),
                                      label_donor_sex = FALSE)
 
 rna_container <- form_tensor(rna_container, donor_min_cells=0,
@@ -69,10 +66,12 @@ rna_container <- run_tucker_ica(rna_container, ranks=c(10,30),
                                  tucker_type = 'regular', rotation_type = 'hybrid')
 
 # get donor scores-metadata associations
-rna_container <- get_meta_associations(rna_container, vars_test=c('Group','PR','rna_clonename'), stat_use='pval')
+rna_container <- get_meta_associations(rna_container, vars_test=c("Menopause","ER","PR","HER2",
+                                     "Grade","Group","rna_clonename"), stat_use='pval')
 
 # plot donor scores
-rna_container <- plot_donor_matrix(rna_container, meta_vars=c('Group','PR','rna_clonename'),
+rna_container <- plot_donor_matrix(rna_container, meta_vars=c("Menopause","ER","PR","HER2",
+                                     "Grade","Group","rna_clonename"),
                                     show_donor_ids = TRUE,
                                     add_meta_associations='pval')
 

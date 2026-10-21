@@ -20,6 +20,7 @@ library(GenomicRanges)
 library(data.table)
 library(dplyr)
 library(Matrix)
+library(rstatix)
 
 library(GeneOverlap)
 library(fgsea)
@@ -39,6 +40,7 @@ library(parallel)
 options(future.globals.maxSize= 500000*1024^2) #80gb limit for parallelizing
 options(scipen = 0)
 set.seed(111)
+
 ```
 
 Set up environment
@@ -741,9 +743,9 @@ annotate_dmrs<-function(dmr=dmr,
       group_by(seqnames, start, end, comparison_name, direction) %>%
       mutate(annot.type = factor(annot.type, levels = feature_priority)) %>%
       arrange(annot.type, .by_group = TRUE) %>%
-      slice(1) %>%
+      dplyr::slice(1) %>%
       ungroup()
-
+                
     dm_catsum = summarize_categorical(
       annotated_regions = GRanges(dm_hierarchical_df),
       by = c("comparison_name",'annot.type',"direction"),
@@ -764,12 +766,20 @@ annotate_dmrs<-function(dmr=dmr,
 
     dm_catsum<-dm_catsum %>% 
               dplyr::group_by(comparison_name,direction) %>% 
-              mutate(percent=round((n/sum(n))*100,2)) %>% 
+              mutate(percent=round((n/sum(n)),2)) %>% 
               as.data.frame() 
     dm_catsum$celltype<-unlist(lapply(strsplit(dm_catsum$comparison_name,"_"),"[",1))
     dm_catsum$celltype<-factor(dm_catsum$celltype,levels=names(celltype_col))
     dm_catsum$annot.type<-factor(dm_catsum$annot.type,levels=feature_priority)
 
+    stat_test<-dm_catsum %>% dplyr::group_by(annot.type,direction)
+
+    kw_test <- kruskal_test(n ~ celltype, data = stat_test)
+
+  dunn_results <- dunn_test(T_Cell_Prop ~ Group, 
+                           data = cell_data, 
+                           p.adjust.method =  = "bh") # Benjamini-Hochberg adjustment
+           
     print("Plotting randomized set for comparison (and statistical test)...")
     # Annotate the random regions using the same annotations as above
     dm_random_annotated = annotate_regions(
@@ -805,8 +815,8 @@ annotate_dmrs<-function(dmr=dmr,
     saveRDS(dm_catsum,file=paste0(output_folder,"/",prefix,".","dmr.gene_feature.annotation.counts.rds"))
 
 
-  #annotate regions of dmrs
-  print("Annotating regions respective of CG Islands....")
+    #annotate regions of dmrs
+    print("Annotating regions respective of CG Islands....")
 
     feature_priority <- c(
         'hg38_cpg_islands',
@@ -890,9 +900,9 @@ annotate_dmrs<-function(dmr=dmr,
 
 ```
 
-# 1. Celltype level comparison (one v rest)
+# 1. Celltype level comparison (one v rest) 
 
-### Methylation DMR summary stats
+### Methylation DMR summary stats ✅
 ```R
 comparison_set="dmr_across_celltype"
 #read in DMRs (cell type comparisons)
@@ -905,19 +915,31 @@ dir.create(output_plots_folder)
 dmr=do.call("rbind",lapply(list.files(input_dmr_folder,full.names=T,pattern=".collapse.rds"),function(i){readRDS(i)}))
 dmr$comparison_name=dmr$type
 
+  
 #filter to cell type comparisons (one v rest)
 dmr<- dmr %>% filter(endsWith(comparison_name,suffix="_v_rest"))
 
+
+hg38_lengths <- seqlengths(Seqinfo(genome = "hg38"))
+
+dmr<-GRanges(dmr)
 seqinfo(dmr) <- Seqinfo(
-  seqnames = levels(seqnames(dmr)),
-  seqlengths = hg38_lengths[levels(seqnames(dmr))],
-  isCircular = rep(FALSE,length(levels(seqnames(dmr)))),
+  seqnames = levels(seqnames(GRanges(dmr))),
+  seqlengths = hg38_lengths[levels(seqnames(GRanges(dmr)))],
+  isCircular = rep(FALSE,length(levels(seqnames(GRanges(dmr))))),
   genome = "hg38")
 
 output_dmr_tracks_folder<-paste("/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/04_dmr/bigwig_output_dmr_celltype_group_500bp",comparison_set,"met_dmr",sep="/")
 dir.create(output_dmr_tracks_folder,recursive=T)
 
-write_dmr_bed(dmr=dmr,prefix="celltype_v_rest",output_plots_folder=output_dmr_tracks_folder)
+write_dmr_bed(dmr=dmr,prefix="celltype_v_rest",output_folder=output_dmr_tracks_folder)
+
+#plot logfc changes per dmr density
+plt<-ggplot(as.data.frame(dmr),aes(x=dmr_logFC,color=direction))+
+      geom_density()+
+      facet_wrap(~type)+
+      theme_minimal()
+ggsave(plt,file=paste0(output_plots_folder,"/",comparison_set,".dmr_logfc_density.pdf"))
 
 #dmr counts per celltype comparison
 dmr_counts<-dmr %>% 
@@ -938,7 +960,7 @@ ggsave(plt,file=paste0(output_plots_folder,"/",comparison_set,".dmr_counts.pdf")
 
 ```
 
-## DMR annotation
+## DMR annotation ✅
 Compare DMR features over genes and CGIsland annotations.
 
 ```
@@ -1055,7 +1077,8 @@ plot_marker_dmr_overlap(markers=markers,
 ```
 
 ## Now plot chromvar motif enrichment over 500bp dmrs
-
+I think the best way to do this is make a 500bp matrix, assign all motifs, then assign hypomet if cell window, then run chromvar on binarized matrix?
+Lots of drop out though. maybe pseudobulk them like how I do with integration?
 ```R
 input_dmr_folder<-paste(project_data_directory,"04_dmr",comparison_set,"dmr_out",sep="/")
 
@@ -1064,12 +1087,6 @@ dmr$comparison_name=dmr$type
 
 #filter to cell type comparisons (one v rest)
 dmr<- dmr %>% filter(endsWith(comparison_name,suffix="_v_rest"))
-
-seqinfo(dmr) <- Seqinfo(
-  seqnames = levels(seqnames(dmr)),
-  seqlengths = hg38_lengths[levels(seqnames(dmr))],
-  isCircular = rep(FALSE,length(levels(seqnames(dmr)))),
-  genome = "hg38")
 
 #could use plotting tracks for percentages? then partition to hypomethylated
 

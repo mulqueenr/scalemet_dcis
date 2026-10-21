@@ -29,7 +29,8 @@ library(irlba)
 library(rtracklayer)
 library(cowplot)
 library(patchwork)
-
+library(ggrepel)
+library(ggpubr)
 rna_full<-readRDS("/data/rmulqueen/projects/scalebio_dcis/rna/tenx_dcis.pf.rds")
 rna<-subset(rna,cells=row.names(rna@meta.data)[!(rna$coarse_celltype %in% c("suspected_doublet"))])
 
@@ -620,7 +621,7 @@ saveRDS(obj,file="03_scaledcis.final_celltypes.amethyst.rds")
 
 obj<-readRDS(file=paste(project_data_directory,"03_fine_celltyping","03_scaledcis.final_celltypes.amethyst.rds",sep="/"))
 
-obj<-cell_subtyping_clustering(suffix="merged",
+obj<-cell_subtyping_clustering(suffix="merged_subclustercelltype",
                           outdir="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/03_fine_celltyping/",
                           init_npc=50,
                           pc_var_explained=95, #80
@@ -665,7 +666,7 @@ obj@metadata[obj@metadata$Group=="HBCA" & obj@metadata$celltype=="cancer",]$cell
 
 #if cell is aneuploid assign cancer
 obj@metadata[obj@metadata$cnv_ploidy_500kb=="aneuploid",]$celltype<-"cancer"
-
+obj@metadata$celltype<-obj@metadata$subclustering_celltype
 plot_umap_panels_met(x=obj,outname="merged",raster=TRUE,outline=TRUE)
 plot_umap_panels_rna(x=rna,outname="merged",raster=TRUE,outline=TRUE)
 
@@ -674,5 +675,6 @@ obj<-generate_bigwig(obj=obj,
                         groupBy="celltype",
                         outdir=getwd())
 
-saveRDS(obj,file="03_scaledcis.final_celltypes.amethyst.rds")
+saveRDS(obj,file=paste(project_data_directory,"03_fine_celltyping","03_scaledcis.final_celltypes.amethyst.rds",sep="/"))
+
 ```

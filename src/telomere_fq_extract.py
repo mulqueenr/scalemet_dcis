@@ -14,9 +14,8 @@ from multiprocessing import Pool
 parser = argparse.ArgumentParser()
 parser.add_argument('--project_dir',default="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1")
 parser.add_argument('--plate',default="batch1_homebrew_plate11")
-parser.add_argument('--outdir',default="telomere_fq")
-parser.add_argument('--cellline_meta',default="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/merged_data/01_celllines.metadata.tsv")
-parser.add_argument('--dcis_meta',default="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/merged_data/05_scaledcis.fine_celltype.metadata.tsv")
+parser.add_argument('--outdir',default="04_repeat_analysis/telomere")
+parser.add_argument('--meta',default="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/metadata.csv")
 parser.add_argument('--cores',default=50)
 args = parser.parse_args()
 

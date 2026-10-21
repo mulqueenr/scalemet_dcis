@@ -1131,157 +1131,22 @@ print(plt5)
 dev.off()
 
 ```
-<!--
 
+####addendum updated version of ploidy estimates by weighted window sums
 
-#read in clone DMR data
-dmr<-readRDS("/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/DMR_analysis/DMR_clone_v_lumhr/08_scaledcis.final_celltype.clone_v_lumhr.collapsed.dmrs.rds")
-dmr<- dmr %>% filter(test %in% names(table(scCNA_41T@colData$clonename))) %>% filter(dmr_padj<0.05) %>% GRanges() 
-
-dmr<-split(dmr,f=dmr$test)
-
-#get significant DMR location across genome
-dmr_annot<- lapply(1:length(dmr),function(i){
-    dmr_overlap<-GenomicRanges::findOverlaps(scCNA@rowRanges,
-                                                dmr[[i]],
-                                                select="first")
-    return(as.numeric(unlist(lapply(dmr_overlap,function(j) 
-        ifelse(!is.na(j),dmr[[i]][j,]$dmr_logFC,"NA"))))
-        )
-})
-dmr_annot<-as.data.frame(do.call("cbind",dmr_annot))
-colnames(dmr_annot)<-names(dmr)
-dmr_annot[which(dmr_annot=="-Inf",arr.ind=T)]<- -3.5
-dmr_annot[which(dmr_annot=="Inf",arr.ind=T)]<- 3.5
-
-met_dmr_col<-colorRamp2(rev(c(-5,0,5)),c("#0012ff","white","#FF00FF"))
-
-column_ha_dmr = HeatmapAnnotation(
-    df=dmr_annot,
-    col=c(
-        "BCMDCIS41T_c1"=met_dmr_col,
-        "BCMDCIS41T_c2"=met_dmr_col,
-        "BCMDCIS41T_c3"=met_dmr_col
-    ))
-    
-#make column annotations
-ha = rowAnnotation(
-    reads=log10(scCNA_41T@colData$unique_reads),
-    cg_perc=scCNA_41T@colData$mcg_pct,
-    group=scCNA_41T@colData$Group,
-    cancerclone=as.character(scCNA_41T@colData$clonename),
-    col= list(
-        celltype=celltype_col,
-        reads=reads_col,
-        cg_perc=percent_met_col,
-        group=group_col,
-        cancerclone=cancerclone_col))
-
-pdf_outname=paste0(output_directory,"/","aneuploid.integer.BCMDCIS41T.heatmap.pdf")
-pdf(pdf_outname,width=18,height=15)
-plt5<-Heatmap(t(SummarizedExperiment::assay(scCNA_41T, "scquantum_singlecell_integer_discrete")),
-            col=int_col,
-            cluster_columns=FALSE,
-            #cluster_rows=dend,
-            show_row_names = FALSE, row_title_rot = 0,
-            show_column_names = FALSE,
-            cluster_row_slices = TRUE,
-            top_annotation = column_ha, left_annotation = ha,
-            name="Single cell copy number",
-            row_split=scCNA_41T@colData$clonename,
-            column_split=scCNA_41T@rowRanges@seqnames,
-            bottom_annotation=column_ha_dmr,
-            border = FALSE)
-print(plt5)
-dev.off()
-
-
-saveRDS(scCNA,file=paste0(output_directory,"/","all_samples.aneuploid.copykit.Rds"))
-
-
-#plot consensus integer by clone and cell count
-library(ggrepel)
-obj <- readRDS(file="08_scaledcis.final_celltype.amethyst.rds")
-
-plotting_metadata <- SummarizedExperiment::colData(scCNA) %>% as.data.frame() %>% select(scquantum_ploidy_cloneconsensus,clonename)
-plotting_metadata <- plotting_metadata[!duplicated(plotting_metadata$clonename),]
-row.names(plotting_metadata) <- plotting_metadata$clonename
-obj_meta<-obj@metadata[!duplicated(obj@metadata$cnv_clonename),]
-
-plt_data <- obj@metadata %>% group_by(cnv_clonename) %>% summarize(count=n(),group=first(Group)) %>% as.data.frame()
-row.names(plt_data) <- plt_data$cnv_clonename
-
-plt_data <- cbind(plt_data,plotting_metadata[row.names(plt_data),])
-
-
-plt<-ggplot(plt_data, aes(x = scquantum_ploidy_cloneconsensus, y = log10(count), label = clonename, fill=group,color=group)) +
-  geom_point(size=0.2,alpha=0.5)+geom_text_repel(dat=plt_data,max.overlaps=Inf,size=2) + theme_minimal()
-  #geom_text_repel(size = 0.1,max.overlaps=Inf)
-
-ggsave(plt,file=paste0(output_directory,"/","all_samples.scquantum.ploidy.pdf"),width=10,height=10)
-
-
-
-
-#now add cnv integer copy as assay in amethyst object
-obj <- readRDS(file="08_scaledcis.final_celltype.amethyst.rds")
-obj@genomeMatrices[["aneuploid_cnv_clonelevel"]] <- SummarizedExperiment::assay(scCNA, "scquantum_consensus_integer_discrete")
-obj@genomeMatrices[["aneuploid_cnv_singlecell"]] <- SummarizedExperiment::assay(scCNA, "scquantum_singlecell_integer_discrete")
-
-row.names(obj@genomeMatrices[["aneuploid_cnv"]]) <- paste(as.character(seqnames(scCNA@rowRanges)),start(scCNA@rowRanges),end(scCNA@rowRanges),sep="_")
-scquantum_ploidy<-setNames(nm=row.names(colData(scCNA)),colData(scCNA)$ploidy)
-obj@metadata$scquantum_ploidy <- NA
-obj@metadata[names(scquantum_ploidy),]$scquantum_ploidy <- scquantum_ploidy
-saveRDS(obj,file="09_scaledcis.final_ploidy.amethyst.rds")
-
-
-
-#And summarize methylation over cnv windows
-options(future.globals.maxSize= 80000*1024^2) #80gb limit for parallelizing
-
-bed<-data.frame(chr=unlist(lapply(strsplit(row.names(obj@genomeMatrices[["aneuploid_cnv"]]),"_"),"[",1)),
-                start=as.integer(unlist(lapply(strsplit(row.names(obj@genomeMatrices[["aneuploid_cnv"]]),"_"),"[",2))),
-                end=as.integer(unlist(lapply(strsplit(row.names(obj@genomeMatrices[["aneuploid_cnv"]]),"_"),"[",3))))
-
-win_out <- makeWindows(obj, 
-                    bed = bed,
-                    type = "CG", 
-                    metric = "percent", 
-                    threads = 50, 
-                    index = "chr_cg", 
-                    nmin = 2) 
-obj@genomeMatrices[["cg_cnv_segments"]]<-win_out
-
-saveRDS(obj,file="09_scaledcis.final_ploidy.amethyst.rds")
-
-```
-
-Correlate methylation percentage and integer number across cnv segments
 ```R
-
-int_cnv<-obj@genomeMatrices$aneuploid_cnv_singlecell
-met_cnv<-obj@genomeMatrices$cg_cnv_segments
-cells_to_keep<-intersect(colnames(met_cnv),colnames(int_cnv))
-met_cnv<-met_cnv[,cells_to_keep]
-int_cnv<-int_cnv[,cells_to_keep]
-dim(met_cnv)==dim(int_cnv)
-
-row.names(met_cnv)<-obj@genomeMatrices[["aneuploid_cnv"]]
-row.names(int_cnv)<-obj@genomeMatrices[["aneuploid_cnv"]]
-
-int_cnv<-int_cnv[apply(int_cnv, 1, var, na.rm = TRUE)>quantile(apply(int_cnv, 1, var, na.rm = TRUE),p=0.5),]
-met_cnv<-met_cnv[row.names(int_cnv),]
-dim(met_cnv)==dim(int_cnv)
-colnames(met_cnv) == colnames(int_cnv)
-
-#plot correlation int_cnv to met_cnv
-feature_cor<-unlist(lapply(1:nrow(met_cnv), function(i){
-    cor_out<-cor(unlist(met_cnv[i,]),unlist(int_cnv[i,]),method="spearman",use="complete.obs")
-    return(cor_out)
-}))
-
-feature_cor<-cbind(feature=row.names(int_cnv),met_cor=feature_cor)
+cnv<-obj@genomeMatrices$scquantum_cnv[,!startsWith(prefix="metadata_",colnames(obj@genomeMatrices$scquantum_cnv))]
+cnv_window_widths<-data.frame(
+            chr=unlist(lapply(strsplit(row.names(cnv),"_"),"[",1)),
+            start=unlist(lapply(strsplit(row.names(cnv),"_"),"[",2)),
+            end=unlist(lapply(strsplit(row.names(cnv),"_"),"[",3))) %>% 
+        GRanges() %>% 
+        width()
+weighted_sums <- as.numeric(matrix(cnv_window_widths, nrow = 1)  %*% as.matrix(cnv))
+total_genome_size <- sum(cnv_window_widths)
+cell_weighted_ploidy <- weighted_sums / total_genome_size
+names(cell_weighted_ploidy) <- colnames(cnv)
+meta$cnv_scquantum_ploidy_weighted <- cell_weighted_ploidy[match(rownames(meta), names(cell_weighted_ploidy))]
+#this was then added into the final obj and saved as replacement for cnv_scquantum_ploidy
 
 ```
--->
-

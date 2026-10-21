@@ -31,6 +31,19 @@ cat /data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/telomere_fq/
 ```R
 library(dplyr)
 library(ggplot2)
+library(amethyst)
+project_data_directory="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1"
+
+#read in object from directory
+task_cpus=300
+processing_folder="04_repeat_analysis"
+wd=paste(sep="/",project_data_directory,processing_folder)
+system(paste0("mkdir -p ",wd))
+setwd(wd)
+
+obj<-readRDS(file=paste(project_data_directory,"03_fine_celltyping","03_scaledcis.final_celltypes.amethyst.rds",sep="/"))
+
+
 telo<-read.csv("/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/telomere_fq/telomere_readCounts.tsv",
                 header=T,
                 sep=",")
@@ -41,6 +54,7 @@ telo$telomereReads<-as.numeric(telo$telomereReads)
 telo<- telo %>% group_by(cellID) %>% summarise(across(c(totalReads, telomereReads), sum))
 telo<-as.data.frame(telo %>% mutate(percent_telo=telomereReads/totalReads))
 row.names(telo)<-telo$cellID
+
 
 cellline_meta<-as.data.frame(read.csv(file="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/merged_data/01_celllines.metadata.tsv",sep="\t"))
 cellline_meta$fine_celltype<-cellline_meta$sample
