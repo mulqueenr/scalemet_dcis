@@ -436,8 +436,33 @@ write_binned_bigwigs<-function(celltype_tracks=celltype_tracks,
     rtracklayer::export(out_dat_met_hypomet,con=paste0(outdir,"/",i,".hypomet.bw"))
 }
 
+
+write_single_bigwigs<-function(celltype_tracks=celltype_tracks,
+                                outdir=celltype_outdir,stepsize,
+                                i){
+    #split bw into 4 files per cell type by methylation/average methylation
+    out_dat<-celltype_tracks %>% select(chr,start,end,i) 
+
+    hg38_seq_info<-Seqinfo(genome="hg38")
+    out_dat<-GRanges(out_dat[complete.cases(out_dat),]) #filter NA
+    out_dat<-out_dat[out_dat@seqnames %in% hg38_seq_info@seqnames,] #filter chr
+    out_dat<-resize(out_dat,width=stepsize)
+    names(out_dat@elementMetadata)<-"score"
+    mean_score<-mean(mcols(out_dat)$score)
+    mcols(out_dat)$score<-mcols(out_dat)$score-mean_score
+    out_dat_met <- out_dat %>% 
+                            as.data.frame() %>% 
+                            GRanges() %>% unique()
+    names(out_dat_met@elementMetadata)<-"score"
+    genome(out_dat_met)<-"hg38"
+    seqlengths(out_dat_met)<-as.data.frame(hg38_seq_info)[hg38_seq_info@seqnames %in% out_dat_met@seqnames,]$seqlengths #filter by seqlengths
+
+    print(paste("Saving bedgraphs for...",i))
+    rtracklayer::export(out_dat_met,con=paste0(outdir,"/",i,".single.bw"))
+}
+
 generate_bigwig<-function(obj=dat_cellline,
-                      suffix="cellline",
+                      suffix="cellline",stepsize=500,
                       groupBy="coarse_cluster_leidenclus",
                       outdir="/data/rmulqueen/projects/scalebio_dcis/data/250815_milestone_v1/01_amethyst_initial_object/"){
 
@@ -451,20 +476,23 @@ generate_bigwig<-function(obj=dat_cellline,
   celltype500bpwindows <- calcSmoothedWindows(obj, 
                                           type = "CG", 
                                           threads = 200,
-                                          step = 500, 
+                                          step = stepsize, 
                                           smooth = 3,
                                           genome = "hg38",
                                           index = "chr_cg",
                                           groupBy = groupBy,
                                           returnSumMatrix = TRUE, # save sum matrix for DMR analysis
                                           returnPctMatrix = TRUE)
-  saveRDS(celltype500bpwindows,file=paste0(bigwig_output_dir,"/","01.0.VMR_umap.",suffix,".coarse_cluster.500bp_windows.rds"))
+  saveRDS(celltype500bpwindows,file=paste0(bigwig_output_dir,"/","01.0.VMR_umap.",suffix,".coarse_cluster.",stepsize,"bp_windows.rds"))
   obj@genomeMatrices[[paste0("cg_",suffix,"_cells_perc")]] <- celltype500bpwindows[["pct_matrix"]]
   #output tracks as bigwig
   groups<-colnames(celltype500bpwindows[["pct_matrix"]])[4:ncol(celltype500bpwindows[["pct_matrix"]])]
   groups<-groups[groups!="NA"]
   lapply(groups,function(i) {
     write_binned_bigwigs(celltype_tracks=celltype500bpwindows[["pct_matrix"]],
+                          outdir=bigwig_output_dir,
+                          i=i)
+    write_single_bigwigs(celltype_tracks=celltype500bpwindows[["pct_matrix"]],
                           outdir=bigwig_output_dir,
                           i=i)})
   return(obj)
@@ -496,6 +524,9 @@ dat_cellline<-generate_bigwig(obj=dat_cellline,suffix="cellline")
 
 #9. Save final objects.
 saveRDS(dat_cellline,file="01.0.cellline.filt.amethyst.rds")
+
+dat_cellline<-readRDS(file="01.0.cellline.filt.amethyst.rds")
+dat_cellline<-generate_bigwig(obj=dat_cellline,suffix="cellline",stepsize=5000)
 
 ```
 

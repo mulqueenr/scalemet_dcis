@@ -913,7 +913,7 @@ assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,res
 assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS07T',cancer_clones=c()) 
 assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS124T',cancer_clones=c("c1"='3','c2'='4')) 
 assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS32T',cancer_clones=c())
-assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS102T_24hTis',split_on='integer_based_superclones',cancer_clones=c('c1'='8','c2'='4','c3'='2','c4'='7','c5'='6','c5'='10')) 
+assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS102T_24hTis',split_on='integer_based_subclones',cancer_clones=c('c1'='5','c2'='6','c3'='2','c3'='3','c3'='7','c4'='4')) 
 assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS22T',split_on='integer_based_subclones',cancer_clones=c("c1"='3','c2'='7','c2'='4','c3'='6','c3'='2')) 
 assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS28T',split_on='integer_based_subclones',cancer_clones=c("c1"='3','c2'='2')) 
 assign_copykit_aneuploid_clonename_on_integer(tmp=scCNA,split_clonename=TRUE,resolution=res,sample_name='BCMDCIS35T',cancer_clones=c("c1"='1',"c1"='2',"c1"='3',"c1"='4',"c1"='6'))
@@ -1025,27 +1025,6 @@ obj@genomeMatrices$scquantum_cnv$metadata_stain<-scCNA@rowRanges$stain
 saveRDS(obj,file="02_scaledcis.cnv_clones.amethyst.rds")
 
 ```
-
-Generate methylation summary windows over CNV regions for correlations
-
-```R
-obj<-readRDS(file="02_scaledcis.cnv_clones.amethyst.rds")
-windows_bed<-data.frame(chr=unlist(lapply(strsplit(row.names(obj@genomeMatrices$scquantum_cnv),"_"),"[",1)),
-                start=as.numeric(unlist(lapply(strsplit(row.names(obj@genomeMatrices$scquantum_cnv),"_"),"[",2))),
-                end=as.numeric(unlist(lapply(strsplit(row.names(obj@genomeMatrices$scquantum_cnv),"_"),"[",3))))
-
-scquantum_cnv_met_percentage<-makeWindows(obj,
-            type = "CG", 
-            metric = "percent", 
-            bed = windows_bed,
-            threads = 300, 
-            index = "chr_cg", 
-            nmin = 1) 
-
-obj<-readRDS(file="02_scaledcis.cnv_clones.amethyst.rds")
-obj@genomeMatrices[["scquantum_cnv_met_percentage"]]<-scquantum_cnv_met_percentage
-saveRDS(obj,file="02_scaledcis.cnv_clones.amethyst.rds")
-
 
 
 Plot 1q, 16q SV clones
